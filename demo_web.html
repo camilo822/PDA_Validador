@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Validador PDA — Expresiones Balanceadas</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&display=swap');
+
+  :root {
+    --bg:     #0e0e0f;
+    --panel:  #161617;
+    --card:   #1e1e20;
+    --lime:   #ccff00;
+    --violet: #8a2be2;
+    --cyan:   #00d4ff;
+    --gray:   #c8c8c8;
+    --muted:  #555;
+    --red:    #ff4545;
+    --green:  #39ff7a;
+    --white:  #ffffff;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--gray);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── grid noise ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(204,255,0,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(204,255,0,.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── header ── */
+  header {
+    position: relative;
+    z-index: 1;
+    padding: 22px 30px 14px;
+    border-bottom: 1px solid #222;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1.1rem;
+    font-weight: 900;
+    color: var(--lime);
+    letter-spacing: 2px;
+  }
+  .subtitle {
+    font-size: .75rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .badge {
+    margin-left: auto;
+    background: var(--violet);
+    color: var(--white);
+    font-size: .65rem;
+    padding: 4px 10px;
+    border-radius: 2px;
+    letter-spacing: 1px;
+  }
+
+  /* ── input bar ── */
+  .input-bar {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 30px;
+    background: var(--panel);
+    border-bottom: 1px solid #222;
+    flex-wrap: wrap;
+  }
+  .input-bar label { font-size: .8rem; color: var(--muted); }
+
+  #expr-input {
+    flex: 1;
+    min-width: 220px;
+    background: var(--card);
+    border: 1px solid #333;
+    border-bottom: 2px solid var(--lime);
+    color: var(--lime);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1.1rem;
+    padding: 7px 12px;
+    outline: none;
+    transition: border-color .2s;
+  }
+  #expr-input:focus { border-color: var(--cyan); border-bottom-color: var(--cyan); }
+
+  .btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .82rem;
+    padding: 8px 16px;
+    border: none;
+    cursor: pointer;
+    letter-spacing: 1px;
+    transition: opacity .15s, transform .1s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn-lime   { background: var(--lime); color: #000; }
+  .btn-violet { background: var(--violet); color: #fff; }
+  .btn-cyan   { background: var(--cyan); color: #000; }
+  .btn-ghost  { background: transparent; border: 1px solid #333; color: var(--muted); }
+  .btn-ghost:hover { border-color: var(--lime); color: var(--lime); }
+
+  /* ── main grid ── */
+  .main-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr 140px 1fr;
+    grid-template-rows: auto auto;
+    gap: 12px;
+    padding: 16px 30px;
+    height: calc(100vh - 180px);
+    min-height: 500px;
+  }
+
+  .panel-card {
+    background: var(--panel);
+    border: 1px solid #222;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-card h3 {
+    font-size: .7rem;
+    color: var(--lime);
+    letter-spacing: 2px;
+    padding: 8px 14px;
+    border-bottom: 1px solid #222;
+    background: var(--card);
+    flex-shrink: 0;
+  }
+
+  /* ── state diagram ── */
+  #state-svg {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ── stack ── */
+  .stack-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 8px 8px 14px;
+    gap: 0;
+    overflow: hidden;
+  }
+  .stack-cell {
+    width: 88px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    font-weight: bold;
+    border: 1px solid #333;
+    transition: all .25s ease;
+    letter-spacing: 1px;
+  }
+  .stack-cell.top    { background: var(--violet); border-color: var(--lime); color: #fff; }
+  .stack-cell.mid    { background: #1a1a2e; border-color: var(--cyan); color: var(--cyan); }
+  .stack-cell.bottom { background: #111; border-color: var(--muted); color: var(--muted); }
+  .stack-base {
+    width: 88px; height: 6px;
+    background: var(--muted); border-radius: 0 0 2px 2px; margin-bottom: 4px;
+  }
+  .stack-lbl { font-size: .65rem; color: var(--muted); margin-top: 6px; }
+
+  /* ── trace table ── */
+  .trace-wrap {
+    flex: 1;
+    overflow-y: auto;
+    font-size: .72rem;
+  }
+  .trace-wrap::-webkit-scrollbar { width: 4px; }
+  .trace-wrap::-webkit-scrollbar-track { background: var(--card); }
+  .trace-wrap::-webkit-scrollbar-thumb { background: var(--violet); }
+
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    background: var(--card);
+    color: var(--lime);
+    font-size: .68rem;
+    letter-spacing: 1px;
+    padding: 6px 8px;
+    text-align: left;
+    position: sticky;
+    top: 0;
+  }
+  tbody tr { border-bottom: 1px solid #1a1a1a; }
+  tbody tr td { padding: 5px 8px; }
+  tbody tr.active-row { background: rgba(138,43,226,.25); }
+  tbody tr.accept-row td { color: var(--green); }
+  tbody tr.reject-row td { color: var(--red); }
+  tbody tr.done-row td   { opacity: .4; }
+
+  /* ── expression bar ── */
+  .expr-track {
+    grid-column: 1 / -1;
+    background: var(--panel);
+    border: 1px solid #222;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: .85rem;
+    min-height: 50px;
+    flex-shrink: 0;
+  }
+  .expr-track .lbl { color: var(--muted); font-size: .7rem; white-space: nowrap; }
+  .expr-chars { display: flex; gap: 3px; flex-wrap: wrap; }
+  .ch {
+    display: inline-flex;
+    align-items: center; justify-content: center;
+    width: 22px; height: 26px;
+    font-size: .95rem;
+    border-radius: 2px;
+    transition: all .2s;
+  }
+  .ch.past    { background: #1a1a1a; color: var(--muted); text-decoration: line-through; }
+  .ch.current { background: var(--lime); color: #000; font-weight: bold; transform: scale(1.2); }
+  .ch.future  { background: transparent; color: var(--gray); }
+  .ch.opener  { color: var(--cyan); }
+  .ch.closer  { color: var(--violet); }
+
+  /* ── status bar ── */
+  .status-bar {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    z-index: 10;
+    background: var(--card);
+    border-top: 1px solid #222;
+    padding: 7px 30px;
+    font-size: .75rem;
+    color: var(--cyan);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .status-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: background .3s;
+  }
+  .status-dot.ok   { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-dot.fail { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+  .status-dot.run  { background: var(--lime);  animation: pulse .8s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* ── result overlay ── */
+  #result-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.75);
+    z-index: 20;
+    align-items: center;
+    justify-content: center;
+  }
+  #result-overlay.show { display: flex; }
+  .result-box {
+    background: var(--panel);
+    border: 2px solid var(--lime);
+    padding: 40px 60px;
+    text-align: center;
+    animation: popIn .3s ease;
+  }
+  @keyframes popIn { from { transform: scale(.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .result-box .r-icon { font-size: 3.5rem; display: block; margin-bottom: 10px; }
+  .result-box .r-title { font-family: 'Orbitron', sans-serif; font-size: 1.6rem; letter-spacing: 3px; margin-bottom: 8px; }
+  .result-box .r-expr  { color: var(--muted); font-size: .9rem; margin-bottom: 20px; }
+  .result-box.accepted { border-color: var(--green); }
+  .result-box.rejected { border-color: var(--red); }
+
+  /* ── quick examples ── */
+  .examples-row {
+    display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  }
+  .ex-chip {
+    background: var(--card);
+    border: 1px solid #333;
+    color: var(--cyan);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: .78rem;
+    padding: 4px 10px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .ex-chip:hover { border-color: var(--cyan); background: rgba(0,212,255,.08); }
+  .ex-chip.bad { color: var(--red); border-color: #333; }
+  .ex-chip.bad:hover { border-color: var(--red); background: rgba(255,69,69,.08); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">▶ PDA VALIDATOR</div>
+    <div class="subtitle">AUTÓMATA DE PILA · EXPRESIONES BALANCEADAS</div>
+  </div>
+  <div class="badge">UTS · AUTOMATAS Y LENGUAJES</div>
+</header>
+
+<div class="input-bar">
+  <label>EXPR →</label>
+  <input id="expr-input" type="text" value="({[a+b]})" placeholder="Ej: ({[]})" autocomplete="off" spellcheck="false"/>
+  <button class="btn btn-lime" onclick="startValidation()">⚡ VALIDAR</button>
+  <button class="btn btn-violet" id="btn-step" disabled onclick="nextStep()">▶ PASO</button>
+  <button class="btn btn-cyan"   id="btn-auto" disabled onclick="toggleAuto()">⏩ AUTO</button>
+  <button class="btn btn-ghost"  onclick="resetAll()">↺ RESET</button>
+  <div class="examples-row">
+    <span style="font-size:.65rem;color:var(--muted)">Ejemplos:</span>
+    <span class="ex-chip" onclick="loadEx('({[]})')">({[]})</span>
+    <span class="ex-chip" onclick="loadEx('[](){}')">[](){}</span>
+    <span class="ex-chip" onclick="loadEx('(a+[b*{c}])')">a+[b*{c}]</span>
+    <span class="ex-chip bad" onclick="loadEx('([)]')">([)]</span>
+    <span class="ex-chip bad" onclick="loadEx('(((')">(((</span>
+    <span class="ex-chip bad" onclick="loadEx('{(})')">​{(})</span>
+  </div>
+</div>
+
+<div class="main-grid">
+
+  <!-- Diagrama de estados -->
+  <div class="panel-card">
+    <h3>⬡ DIAGRAMA DE ESTADOS</h3>
+    <svg id="state-svg" viewBox="0 0 320 380" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#555"/>
+        </marker>
+        <marker id="arrow-green" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#39ff7a"/>
+        </marker>
+        <marker id="arrow-red" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#ff4545"/>
+        </marker>
+        <marker id="arrow-lime" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#ccff00"/>
+        </marker>
+      </defs>
+
+      <!-- Flecha inicial -->
+      <line x1="160" y1="20" x2="160" y2="68" stroke="#ccff00" stroke-width="1.5" marker-end="url(#arrow-lime)"/>
+      <text x="172" y="40" fill="#ccff00" font-size="9" font-family="'Share Tech Mono'">inicio</text>
+
+      <!-- Loop q_read -->
+      <path d="M 205,105 C 255,70 255,130 205,115" fill="none" stroke="#555" stroke-width="1.5" marker-end="url(#arrow)"/>
+      <text x="240" y="90"  fill="#555" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">abridor→PUSH</text>
+      <text x="240" y="101" fill="#555" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">cerrador→POP</text>
+      <text x="240" y="112" fill="#555" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">otro→skip</text>
+
+      <!-- q_read → q_accept -->
+      <line x1="132" y1="148" x2="88" y2="250" stroke="#39ff7a" stroke-width="1.5" marker-end="url(#arrow-green)"/>
+      <text x="60" y="205"  fill="#39ff7a" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">ε, Z → Z</text>
+      <text x="60" y="216"  fill="#39ff7a" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">(fin ok)</text>
+
+      <!-- q_read → q_reject -->
+      <line x1="188" y1="148" x2="232" y2="250" stroke="#ff4545" stroke-width="1.5" marker-end="url(#arrow-red)"/>
+      <text x="258" y="200" fill="#ff4545" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">mismatch</text>
+      <text x="258" y="211" fill="#ff4545" font-size="8" font-family="'Share Tech Mono'" text-anchor="middle">pila vacía</text>
+
+      <!-- Nodo q_read -->
+      <circle id="node-q_read" cx="160" cy="110" r="38" fill="#161617" stroke="#00d4ff" stroke-width="2"/>
+      <text x="160" y="106" text-anchor="middle" fill="#00d4ff" font-size="10" font-family="'Share Tech Mono'" font-weight="bold">q_read</text>
+      <text x="160" y="119" text-anchor="middle" fill="#00d4ff" font-size="8" font-family="'Share Tech Mono'">(leyendo)</text>
+
+      <!-- Nodo q_accept -->
+      <circle id="node-q_accept" cx="80" cy="290" r="36" fill="#161617" stroke="#39ff7a" stroke-width="2"/>
+      <circle cx="80" cy="290" r="29" fill="none" stroke="#39ff7a" stroke-width="1" opacity=".5"/>
+      <text x="80" y="286" text-anchor="middle" fill="#39ff7a" font-size="10" font-family="'Share Tech Mono'" font-weight="bold">q_accept</text>
+      <text x="80" y="299" text-anchor="middle" fill="#39ff7a" font-size="10" font-family="'Share Tech Mono'">✓</text>
+
+      <!-- Nodo q_reject -->
+      <circle id="node-q_reject" cx="240" cy="290" r="36" fill="#161617" stroke="#ff4545" stroke-width="2"/>
+      <text x="240" y="286" text-anchor="middle" fill="#ff4545" font-size="10" font-family="'Share Tech Mono'" font-weight="bold">q_reject</text>
+      <text x="240" y="299" text-anchor="middle" fill="#ff4545" font-size="10" font-family="'Share Tech Mono'">✗</text>
+
+      <!-- Definición formal pequeña -->
+      <text x="10" y="352" fill="#333" font-size="7.5" font-family="'Share Tech Mono'">Q = {q_read, q_accept, q_reject}</text>
+      <text x="10" y="362" fill="#333" font-size="7.5" font-family="'Share Tech Mono'">Γ = {(, [, {, Z}    F = {q_accept}</text>
+      <text x="10" y="372" fill="#333" font-size="7.5" font-family="'Share Tech Mono'">Σ = cualquier carácter de texto</text>
+    </svg>
+  </div>
+
+  <!-- Pila -->
+  <div class="panel-card">
+    <h3>⧉ PILA</h3>
+    <div class="stack-wrap" id="stack-wrap">
+      <div class="stack-cell bottom">Z</div>
+      <div class="stack-base"></div>
+      <div class="stack-lbl">fondo</div>
+    </div>
+  </div>
+
+  <!-- Traza -->
+  <div class="panel-card">
+    <h3>≡ TRAZA DE EJECUCIÓN</h3>
+    <div class="trace-wrap">
+      <table>
+        <thead>
+          <tr><th>PASO</th><th>SÍM.</th><th>ESTADO</th><th>ACCIÓN</th></tr>
+        </thead>
+        <tbody id="trace-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Barra de expresión -->
+  <div class="expr-track">
+    <span class="lbl">POSICIÓN →</span>
+    <div class="expr-chars" id="expr-chars"></div>
+  </div>
+
+</div>
+
+<!-- Status bar -->
+<div class="status-bar">
+  <div class="status-dot" id="status-dot"></div>
+  <span id="status-text">Ingresa una expresión y presiona VALIDAR</span>
+</div>
+
+<!-- Result overlay -->
+<div id="result-overlay" onclick="closeOverlay()">
+  <div class="result-box" id="result-box">
+    <span class="r-icon" id="r-icon"></span>
+    <div class="r-title" id="r-title"></div>
+    <div class="r-expr"  id="r-expr"></div>
+    <button class="btn btn-ghost" onclick="closeOverlay()">CERRAR</button>
+  </div>
+</div>
+
+<script>
+// ── PDA Engine (JS port del motor Python) ─────────────────────────────────
+const MATCH   = {')':'(', ']':'[', '}':'{'};
+const OPENERS = new Set(['(','[','{']);
+const CLOSERS = new Set([')',']','}']);
+
+function runPDA(expression) {
+  const trace = [];
+  let stack = ['Z'];
+  let state = 'q_read';
+
+  trace.push({ step:0, symbol:'ε', state, stack:[...stack],
+               action: `Inicio. Pila inicializada con Z. Expresión: "${expression}"`, accepted:null });
+
+  for (let i = 0; i < expression.length; i++) {
+    const sym = expression[i];
+    let action = '';
+
+    if (state === 'q_reject') break;
+
+    if (OPENERS.has(sym)) {
+      stack.push(sym);
+      action = `"${sym}" es abridor → PUSH "${sym}" en pila`;
+    } else if (CLOSERS.has(sym)) {
+      const exp = MATCH[sym];
+      if (stack.length <= 1) {
+        state = 'q_reject';
+        action = `"${sym}" es cerrador pero la pila está vacía → RECHAZO`;
+      } else if (stack[stack.length-1] !== exp) {
+        const top = stack[stack.length-1];
+        state = 'q_reject';
+        action = `"${sym}" espera "${exp}" en cima, encontró "${top}" → MISMATCH → RECHAZO`;
+      } else {
+        const popped = stack.pop();
+        action = `"${sym}" cierra "${popped}" → POP "${popped}" de pila`;
+      }
+    } else {
+      action = `"${sym}" no es símbolo de agrupación → se ignora`;
+    }
+
+    trace.push({ step: i+1, symbol: sym, state, stack:[...stack], action, accepted:null });
+  }
+
+  // Paso final
+  const finalStep = expression.length + 1;
+  let accepted;
+  if (state !== 'q_reject') {
+    if (stack.length === 1 && stack[0] === 'Z') {
+      state = 'q_accept';
+      accepted = true;
+      trace.push({ step:finalStep, symbol:'ε', state, stack:[...stack],
+                   action:'Fin de entrada. Pila solo tiene Z → ACEPTADO ✓', accepted:true });
+    } else {
+      state = 'q_reject';
+      const unclosed = stack.filter(s => s !== 'Z');
+      accepted = false;
+      trace.push({ step:finalStep, symbol:'ε', state, stack:[...stack],
+                   action:`Fin. Sin cerrar: [${unclosed.join(', ')}] → RECHAZADO ✗`, accepted:false });
+    }
+  } else {
+    trace[trace.length-1].accepted = false;
+  }
+
+  return trace;
+}
+
+// ── Estado de la app ───────────────────────────────────────────────────────
+let trace = [], currentStep = 0, autoTimer = null, isAutoPlaying = false;
+
+function startValidation() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; isAutoPlaying = false; }
+  const expr = document.getElementById('expr-input').value.trim();
+  if (!expr && expr !== '') {
+    setStatus('Ingresa una expresión.', '');
+    return;
+  }
+  trace = runPDA(expr);
+  currentStep = 0;
+
+  // Llenar tabla
+  const tbody = document.getElementById('trace-body');
+  tbody.innerHTML = '';
+  trace.forEach(s => {
+    const tr = document.createElement('tr');
+    tr.id = `row-${s.step}`;
+    tr.innerHTML = `<td>${s.step}</td><td style="color:${symColor(s.symbol)}">${s.symbol}</td><td style="color:${stateColor(s.state)}">${s.state}</td><td>${s.action}</td>`;
+    if (s.accepted === true)  tr.classList.add('accept-row');
+    if (s.accepted === false) tr.classList.add('reject-row');
+    tbody.appendChild(tr);
+  });
+
+  document.getElementById('btn-step').disabled = false;
+  document.getElementById('btn-auto').disabled = false;
+  document.getElementById('btn-auto').textContent = '⏩ AUTO';
+  buildExprChars(expr);
+  renderStep(0);
+}
+
+function renderStep(idx) {
+  if (idx >= trace.length) return;
+  const step = trace[idx];
+
+  // Diagrama de estados
+  highlightState(step.state);
+
+  // Pila
+  renderStack(step.stack);
+
+  // Expresión
+  updateExprHighlight(idx, document.getElementById('expr-input').value);
+
+  // Tabla: scroll y resaltar
+  document.querySelectorAll('#trace-body tr').forEach(r => r.classList.remove('active-row'));
+  const row = document.getElementById(`row-${step.step}`);
+  if (row) { row.classList.add('active-row'); row.scrollIntoView({block:'nearest'}); }
+
+  // Status
+  const dot = document.getElementById('status-dot');
+  if (step.accepted === null) {
+    dot.className = 'status-dot run';
+    setStatus(`Paso ${step.step}/${trace.length-1} | Estado: ${step.state} | ${step.action}`, '');
+  } else if (step.accepted) {
+    dot.className = 'status-dot ok';
+    setStatus(`✓ ACEPTADA — ${step.action}`, '');
+    showResult(true, document.getElementById('expr-input').value);
+    document.getElementById('btn-step').disabled = true;
+    document.getElementById('btn-auto').disabled = true;
+  } else {
+    dot.className = 'status-dot fail';
+    setStatus(`✗ RECHAZADA — ${step.action}`, '');
+    showResult(false, document.getElementById('expr-input').value);
+    document.getElementById('btn-step').disabled = true;
+    document.getElementById('btn-auto').disabled = true;
+    if (autoTimer) { clearInterval(autoTimer); autoTimer = null; isAutoPlaying = false; }
+  }
+}
+
+function nextStep() {
+  if (currentStep < trace.length - 1) { currentStep++; renderStep(currentStep); }
+}
+
+function toggleAuto() {
+  const btn = document.getElementById('btn-auto');
+  if (isAutoPlaying) {
+    clearInterval(autoTimer); autoTimer = null; isAutoPlaying = false;
+    btn.textContent = '⏩ AUTO';
+  } else {
+    isAutoPlaying = true;
+    btn.textContent = '⏸ PAUSA';
+    autoTimer = setInterval(() => {
+      if (currentStep < trace.length - 1) { currentStep++; renderStep(currentStep); }
+      else { clearInterval(autoTimer); autoTimer = null; isAutoPlaying = false; btn.textContent = '⏩ AUTO'; }
+    }, 600);
+  }
+}
+
+function resetAll() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; isAutoPlaying = false; }
+  trace = []; currentStep = 0;
+  document.getElementById('trace-body').innerHTML = '';
+  document.getElementById('expr-chars').innerHTML = '';
+  document.getElementById('btn-step').disabled = true;
+  document.getElementById('btn-auto').disabled = true;
+  document.getElementById('btn-auto').textContent = '⏩ AUTO';
+  highlightState('q_read');
+  renderStack(['Z']);
+  document.getElementById('status-dot').className = 'status-dot';
+  setStatus('Ingresa una expresión y presiona VALIDAR', '');
+  closeOverlay();
+}
+
+function loadEx(expr) {
+  document.getElementById('expr-input').value = expr;
+  resetAll();
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────
+
+function highlightState(state) {
+  const colors = { q_read:'#00d4ff', q_accept:'#39ff7a', q_reject:'#ff4545' };
+  ['q_read','q_accept','q_reject'].forEach(s => {
+    const node = document.getElementById(`node-${s}`);
+    if (!node) return;
+    node.setAttribute('fill', s === state ? colors[s] : '#161617');
+    node.setAttribute('stroke', colors[s]);
+    node.setAttribute('stroke-width', s === state ? '3' : '2');
+  });
+}
+
+function renderStack(stack) {
+  const wrap = document.getElementById('stack-wrap');
+  wrap.innerHTML = '';
+  [...stack].reverse().forEach((sym, i) => {
+    const div = document.createElement('div');
+    div.className = 'stack-cell ' + (sym === 'Z' ? 'bottom' : i === 0 ? 'top' : 'mid');
+    div.textContent = sym;
+    wrap.appendChild(div);
+  });
+  const base = document.createElement('div'); base.className = 'stack-base'; wrap.appendChild(base);
+  const lbl  = document.createElement('div'); lbl.className = 'stack-lbl'; lbl.textContent = 'fondo'; wrap.appendChild(lbl);
+}
+
+function buildExprChars(expr) {
+  const wrap = document.getElementById('expr-chars');
+  wrap.innerHTML = '';
+  [...expr].forEach(ch => {
+    const span = document.createElement('span');
+    span.className = 'ch future ' + (OPENERS.has(ch) ? 'opener' : CLOSERS.has(ch) ? 'closer' : '');
+    span.textContent = ch;
+    wrap.appendChild(span);
+  });
+}
+
+function updateExprHighlight(stepIdx, expr) {
+  const chars = document.querySelectorAll('.expr-chars .ch');
+  const pos = stepIdx - 1; // paso 0 = init
+  chars.forEach((ch, i) => {
+    ch.className = 'ch ';
+    if (OPENERS.has(expr[i])) ch.classList.add('opener');
+    else if (CLOSERS.has(expr[i])) ch.classList.add('closer');
+    if (i < pos)      ch.classList.add('past');
+    else if (i === pos) ch.classList.add('current');
+    else               ch.classList.add('future');
+  });
+}
+
+function stateColor(s) {
+  return { q_read:'#00d4ff', q_accept:'#39ff7a', q_reject:'#ff4545' }[s] || '#c8c8c8';
+}
+function symColor(s) {
+  if (OPENERS.has(s)) return '#00d4ff';
+  if (CLOSERS.has(s)) return '#8a2be2';
+  return '#c8c8c8';
+}
+
+function setStatus(msg) {
+  document.getElementById('status-text').textContent = msg;
+}
+
+function showResult(accepted, expr) {
+  setTimeout(() => {
+    const overlay = document.getElementById('result-overlay');
+    const box     = document.getElementById('result-box');
+    document.getElementById('r-icon').textContent  = accepted ? '✅' : '❌';
+    document.getElementById('r-title').textContent = accepted ? 'ACEPTADA' : 'RECHAZADA';
+    document.getElementById('r-title').style.color = accepted ? 'var(--green)' : 'var(--red)';
+    document.getElementById('r-expr').textContent  = `"${expr}"`;
+    box.className = 'result-box ' + (accepted ? 'accepted' : 'rejected');
+    overlay.classList.add('show');
+  }, 350);
+}
+function closeOverlay() {
+  document.getElementById('result-overlay').classList.remove('show');
+}
+
+// Enter key
+document.getElementById('expr-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') startValidation();
+});
+
+// Init
+highlightState('q_read');
+renderStack(['Z']);
+</script>
+</body>
+</html>
